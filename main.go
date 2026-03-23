@@ -8,8 +8,9 @@ import (
 )
 
 func main() {
+	// 1. Grab the exact files
 	if len(os.Args) != 3 {
-		fmt.Println("Usage: go run main.go <input_file> <output_file>")
+		fmt.Println("Usage: go run . sample.txt result.txt")
 		return
 	}
 
@@ -18,90 +19,162 @@ func main() {
 
 	content, err := os.ReadFile(inputFile)
 	if err != nil {
-		fmt.Println("Error reading the file:", err)
+		fmt.Println("Error reading file:", err)
 		return
 	}
 
-	// STEP 3.5: The Data Pipeline
-	// 1. Convert the raw file bytes into a string.
-	rawText := string(content)
+	lines := strings.Split(string(content), "\n")
+	var finishedLines []string
 
-	// 2. Pass it through our processing engine.
-	modifiedText := processText(rawText)
+	// We track if a single quote is currently "open" across the entire text
+	quoteOpen := false
 
-	// 3. Convert the finished string back into bytes so we can write it.
-	finalBytes := []byte(modifiedText)
+	for _, line := range lines {
+		if line == "" {
+			finishedLines = append(finishedLines, "")
+			continue
+		}
 
-	// Write the finalBytes to the output
-	err = os.WriteFile(outputFile, finalBytes, 0644)
+		words := strings.Fields(line)
+
+		// ==========================================
+		// PASS 1: Math, Casing, and Vowels
+		// ==========================================
+		for i := 0; i < len(words); i++ {
+			
+			// --- Basic Modifiers ---
+			if words[i] == "(hex)" && i > 0 {
+				dec, _ := strconv.ParseInt(words[i-1], 16, 64)
+				words[i-1] = strconv.Itoa(int(dec))
+				words = append(words[:i], words[i+1:]...)
+				i--
+			} else if words[i] == "(bin)" && i > 0 {
+				dec, _ := strconv.ParseInt(words[i-1], 2, 64)
+				words[i-1] = strconv.Itoa(int(dec))
+				words = append(words[:i], words[i+1:]...)
+				i--
+			} else if words[i] == "(up)" && i > 0 {
+				words[i-1] = strings.ToUpper(words[i-1])
+				words = append(words[:i], words[i+1:]...)
+				i--
+			} else if words[i] == "(low)" && i > 0 {
+				words[i-1] = strings.ToLower(words[i-1])
+				words = append(words[:i], words[i+1:]...)
+				i--
+			} else if words[i] == "(cap)" && i > 0 {
+				words[i-1] = capitalizeWord(words[i-1])
+				words = append(words[:i], words[i+1:]...)
+				i--
+
+			// --- Numbered Modifiers ---
+			} else if words[i] == "(cap," && i+1 < len(words) {
+				n, _ := strconv.Atoi(words[i+1][:len(words[i+1])-1])
+				start := i - n
+				if start < 0 { start = 0 }
+				for j := start; j < i; j++ {
+					words[j] = capitalizeWord(words[j])
+				}
+				words = append(words[:i], words[i+2:]...)
+				i--
+			} else if words[i] == "(up," && i+1 < len(words) {
+				n, _ := strconv.Atoi(words[i+1][:len(words[i+1])-1])
+				start := i - n
+				if start < 0 { start = 0 }
+				for j := start; j < i; j++ {
+					words[j] = strings.ToUpper(words[j])
+				}
+				words = append(words[:i], words[i+2:]...)
+				i--
+			} else if words[i] == "(low," && i+1 < len(words) {
+				n, _ := strconv.Atoi(words[i+1][:len(words[i+1])-1])
+				start := i - n
+				if start < 0 { start = 0 }
+				for j := start; j < i; j++ {
+					words[j] = strings.ToLower(words[j])
+				}
+				words = append(words[:i], words[i+2:]...)
+				i--
+			}
+
+			// --- The Vowel Rule (a/an) ---
+			if (words[i] == "a" || words[i] == "A") && i+1 < len(words) {
+				nextWord := words[i+1]
+				if len(nextWord) > 0 {
+					firstLetter := strings.ToLower(nextWord[:1])
+					if strings.Contains("aeiouh", firstLetter) {
+						if words[i] == "a" {
+							words[i] = "an"
+						} else {
+							words[i] = "An"
+						}
+					}
+				}
+			}
+		}
+
+		// ==========================================
+		// PASS 2: Punctuation and Quotes
+		// ==========================================
+		for i := 0; i < len(words); i++ {
+			
+			// 1. Punctuation: Loop pulling punctuation marks to the previous word
+			// (Using a for-loop here handles multiple marks like "..." or "!?")
+			for len(words[i]) > 0 && strings.Contains(".,!?:;", string(words[i])) && i > 0 {
+				punc := string(words[i])
+				words[i-1] += punc
+				words[i] = words[i][1:]
+			}
+			
+			// If pulling the punctuation left the word empty, delete the space
+			if len(words[i]) == 0 {
+				words = append(words[:i], words[i+1:]...)
+				i--
+				continue
+			}
+
+			// 2. The Single Quote Rule
+			if words[i] == "'" {
+				if !quoteOpen {
+					// It's the first quote: Glue it to the NEXT word
+					if i+1 < len(words) {
+						words[i+1] = "'" + words[i+1]
+						words = append(words[:i], words[i+1:]...)
+						quoteOpen = true
+						i-- // Step back so we don't skip
+					}
+				} else {
+					// It's the closing quote: Glue it to the PREVIOUS word
+					if i > 0 {
+						words[i-1] = words[i-1] + "'"
+						words = append(words[:i], words[i+1:]...)
+						quoteOpen = false
+						i-- // Step back
+					}
+				}
+			}
+		}
+
+		// Glue the line back together
+		processedLine := strings.Join(words, " ")
+		finishedLines = append(finishedLines, processedLine)
+	}
+
+	// Add the final newline so the terminal % sign stays away
+	finalOutput := strings.Join(finishedLines, "\n") + "\n"
+
+	err = os.WriteFile(outputFile, []byte(finalOutput), 0644)
 	if err != nil {
-		fmt.Println("Error writing to the output file:", err)
+		fmt.Println("Error writing to file:", err)
 		return
 	}
-
-	fmt.Println("File processed and copied successfully!")
+	
+	fmt.Println("Project go-reloaded completed successfully!")
 }
 
-func processText(inputText string) string {
-	// 1. Chop the text into a slice of words
-	words := strings.Fields(inputText)
-
-	// 2. Loop through every word using our index 'i'
-	for i := 0; i < len(words); i++ {
-
-		if words[i] == "(hex)" && i > 0 {
-
-			decimalNumber, err := strconv.ParseInt(words[i-1], 16, 64)
-
-			if err == nil {
-				// 1. Replace the previous word with the new number
-				words[i-1] = fmt.Sprint(decimalNumber)
-
-				// 2. Delete the "(hex)" tag from the slice
-				words = append(words[:i], words[i+1:]...)
-
-				// 3. Step the index back by 1 so we don't skip the next word
-				i--
-			}
-		} else if words[i] == "(bin)" && i > 0 {
-			// we want to create the  binary number and err inside the bin room
-			binaryNumber, err := strconv.ParseInt(words[i-1], 2, 64)
-			if err == nil {
-				// replace the previous word with the new binary number
-				words[i-1] = fmt.Sprint(binaryNumber)
-				// delete the "(bin)" tag from the slice
-				words = append(words[:i], words[i+1:]...)
-				// step the index back by 1 so that we dont skip the next word
-				i--
-			}
-		} else if words[i] == "(up)" && i > 0 {
-			// capitalize the previous word and override it
-			words[i-1] = strings.ToUpper(words[i-1])
-			// delete the "(up)" tag
-			words = append(words[:i], words[i+1:]...)
-			// step back by 1
-			i--
-
-		} else if words[i] == "(low)" && i > 0 {
-			// lowerlize the previuos word and override it
-			words[i-1] = strings.ToLower(words[i-1])
-			// delete the "(low)" tag
-			words = append(words[:i], words[i+1:]...)
-			// step back by 1
-			i--
-		} else if words[i] == "(cap)" && i > 0 {
-			// set the target word
-			targetWord := words[i-1]
-			//capatilize the first letter, lowerlize the rest
-			words[i-1] = strings.ToUpper(string(targetWord[0])) + strings.ToLower(targetWord[1:])
-			// delete the tag
-			words = append(words[:i], words[i+1:]...)
-			// step back
-			i--
-
-		}
+// Our custom capitalization tool
+func capitalizeWord(word string) string {
+	if len(word) == 0 {
+		return word
 	}
-	// 4. Glue the slice back together into a single string and hand it back
-	return strings.Join(words, " ")
-
+	return strings.ToUpper(word[:1]) + strings.ToLower(word[1:])
 }
