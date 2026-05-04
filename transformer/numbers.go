@@ -7,7 +7,6 @@ import (
 )
 
 func ConvertBase(data string) string {
-
 	words := strings.Fields(data)
 
 	for i := 0; i < len(words); i++ {
@@ -41,5 +40,6 @@ func ConvertBase(data string) string {
 
 	}
 	data = strings.Join(words, " ")
+
 	return data
 }
