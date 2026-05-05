@@ -3,4 +3,6 @@
 
 2. 1 (hex) Simply add 42 (hEx) and 10 (bin) and you will see the result is 68.
 
-3. (cap,2) (low,2) (up,2) (cap,
+3. (cap,2000000) (low,2) (up,2) (cap,
+me (cAP) us (up) WE (low)
+me us and you good (cap, 4) who is ,this
