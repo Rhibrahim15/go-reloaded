@@ -4,6 +4,7 @@ import (
 	"go-reloaded/transformer"
 )
 
+// Apply all transformations step by step.
 func ApplyTransformation(data string) string {
 	data = transformer.ConvertBase(data)
 	data = transformer.TransformCase(data)
